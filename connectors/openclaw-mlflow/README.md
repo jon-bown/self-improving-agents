@@ -59,6 +59,11 @@ creating the experiment if needed. It takes about two minutes, most of it in
 `openclaw plugins install`. Then restart your gateway (`openclaw gateway restart`) if one is
 running.
 
+If you haven't set OpenClaw up yet, run `make openclaw-configure` at the repo root first. It's
+`openclaw configure` with the repo's OpenClaw: your model and provider key, and the gateway. Without
+a model there's nothing to trace. The root README's
+[OpenClaw section](../../README.md#openclaw-models-keys-and-the-gateway) walks through it.
+
 `install.sh` targets whichever profile the `openclaw` CLI would use: `~/.openclaw` by default,
 or the one set by `OPENCLAW_STATE_DIR` / `OPENCLAW_CONFIG_PATH`. Other options:
 `--experiment-id ID` instead of a name, `--test` to also run the unit tests, and

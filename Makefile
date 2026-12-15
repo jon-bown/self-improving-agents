@@ -7,8 +7,9 @@ VENV      := .venv
 DEMO_SH   := connectors/openclaw-mlflow/examples/demo.sh
 DEMO_PORT ?= 5050
 Q         ?= Do you have an uptime SLA?
+SECTION   ?=
 
-.PHONY: help setup check notebooks test demo-server demo demo-ask demo-reset clean
+.PHONY: help setup check notebooks test demo-server demo demo-ask demo-configure demo-reset openclaw-configure clean
 
 help:          ## list targets
 	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*##/\t/'
@@ -39,6 +40,13 @@ demo:          ## OpenClaw profile + connector -> MLflow server, then ask one qu
 
 demo-ask:      ## ask the demo agent a question: make demo-ask Q="How do I reset my password?"
 	@PORT=$(DEMO_PORT) $(DEMO_SH) ask "$(Q)"
+
+demo-configure: ## OpenClaw's interactive configure on the demo's isolated profile (make demo first): SECTION=model
+	@d="$${DEMO:-$$HOME/odsc-5min}/openclaw"; test -f "$$d/openclaw.json" || { echo "no demo profile yet: run 'make demo' first"; exit 1; }; \
+	  OPENCLAW_STATE_DIR="$$d" OPENCLAW_CONFIG_PATH="$$d/openclaw.json" $(VENV)/bin/openclaw configure $(if $(SECTION),--section $(SECTION))
+
+openclaw-configure: ## OpenClaw's interactive configure on YOUR OpenClaw (~/.openclaw): model, keys, gateway. SECTION=model
+	$(VENV)/bin/openclaw configure $(if $(SECTION),--section $(SECTION))
 
 demo-reset:    ## delete the demo's profile and store (stop demo-server first)
 	@PORT=$(DEMO_PORT) $(DEMO_SH) reset
