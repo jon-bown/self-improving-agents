@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 
 def _doctor(args) -> None:
@@ -50,6 +51,74 @@ def _init(args) -> None:
     n = store.seed_golden()
     print(f"instructions  prompts:/{instructions.config.settings.prompt_name}@production -> v{v}")
     print(f"dataset       +{n} golden cases; {store.summary()}")
+
+
+def _sqlite_files(uri: str) -> list[Path]:
+    """The database file behind a sqlite:/// URI, with its journal files; [] for any other store."""
+    if not uri.startswith("sqlite:///"):
+        return []
+    db = Path(uri[len("sqlite:///"):]).expanduser()
+    db = db if db.is_absolute() else Path.cwd() / db
+    return [db.parent / (db.name + suffix) for suffix in ("", "-journal", "-wal", "-shm")]
+
+
+def _reset(args) -> None:
+    """Delete the harness's local state and its sqlite MLflow store, then re-run `init`."""
+    import shutil
+
+    from selfimprove import config
+
+    s = config.settings
+    state = Path(s.state_dir).resolve()
+    harness = Path(__file__).resolve().parents[1]
+    if state in (Path("/"), Path.home().resolve()) or state in harness.parents:
+        sys.exit(f"reset: refusing to delete {state} (SI_STATE_DIR is too broad); point it at a folder of its own")
+    targets = [state] + [f for f in _sqlite_files(s.tracking_uri) if f.exists() and state not in f.parents]
+    # A sqlite store keeps its artifacts (trace attachments, gate tables) in these when none is configured.
+    targets += [d for d in (Path.cwd() / "mlartifacts", Path.cwd() / "mlruns") if d.is_dir() and d != state]
+    targets = [t for t in targets if t.exists()]
+    if not s.tracking_uri.startswith("sqlite:///"):
+        print(f"note: the MLflow store is {s.tracking_uri}, a server. reset cannot empty it; delete the "
+              f"experiment '{s.experiment}' in its UI, or point MLFLOW_TRACKING_URI at a fresh sqlite file.")
+    if not targets:
+        print("nothing to reset: no local state yet")
+        return
+    print("reset will delete:")
+    for t in targets:
+        print(f"  {t}{'/' if t.is_dir() else ''}")
+    print("\nThat is every trace, label, dataset, prompt version, checkpoint and queued proposal, for "
+          "every experiment in this store.\nStop `selfimprove server`, `make ui` and any notebook kernels "
+          "using it first: they would keep the deleted file open.")
+    if not args.yes and input("\nType 'reset' to continue > ").strip() != "reset":
+        sys.exit("cancelled; nothing deleted")
+    for t in targets:
+        shutil.rmtree(t) if t.is_dir() else t.unlink()
+    print(f"\ndeleted {len(targets)} item(s). Start over with: selfimprove init")
+
+
+def _server(args) -> None:
+    """Run `mlflow server` on the harness's sqlite store (replaces this process; Ctrl-C stops it)."""
+    import os
+
+    from selfimprove import config
+
+    uri = config.settings.tracking_uri
+    if args.db:
+        db = Path(args.db).expanduser().resolve()
+        uri = f"sqlite:///{db}"
+    files = _sqlite_files(uri)
+    if not files:
+        sys.exit(f"server: the store is {uri}, which is not a sqlite file. For a store that is already a server, "
+                 "just use it; to serve a sqlite file, set MLFLOW_TRACKING_URI=sqlite:///path/to/mlflow.db or pass --db.")
+    db = files[0]
+    db.parent.mkdir(parents=True, exist_ok=True)
+    artifacts = db.parent / "artifacts"
+    print(f"MLflow server on http://{args.host}:{args.port}   store {db}   artifacts {artifacts}")
+    print(f"To send the harness's traces to it, set MLFLOW_TRACKING_URI=http://{args.host}:{args.port} "
+          "(OpenClaw's connector needs an HTTP server).\nCtrl-C stops it.\n", flush=True)
+    os.execv(sys.executable, [sys.executable, "-m", "mlflow", "server", "--host", args.host,
+                              "--port", str(args.port), "--backend-store-uri", f"sqlite:///{db}",
+                              "--artifacts-destination", str(artifacts)])
 
 
 def _ask(args) -> None:
@@ -182,6 +251,15 @@ def main(argv: list[str] | None = None) -> None:
     c.set_defaults(func=_doctor)
     sub.add_parser("init", help="register the seed instructions as v1@production; add golden cases").set_defaults(func=_init)
 
+    c = sub.add_parser("reset", help="delete the local state and sqlite MLflow store (asks first); then run init")
+    c.add_argument("--yes", "-y", action="store_true", help="don't ask for confirmation")
+    c.set_defaults(func=_reset)
+    c = sub.add_parser("server", help="run the MLflow server on the harness's sqlite store")
+    c.add_argument("--port", type=int, default=5003, help="default 5003 (port 5000 is AirPlay on a Mac)")
+    c.add_argument("--host", default="127.0.0.1")
+    c.add_argument("--db", help="serve this sqlite file instead (for example .selfimprove/notebooks/mlflow.db)")
+    c.set_defaults(func=_server)
+
     c = sub.add_parser("ask", help="send one question to the agent")
     c.add_argument("question", nargs="+")
     c.add_argument("--ref", default="production")
@@ -194,7 +272,7 @@ def main(argv: list[str] | None = None) -> None:
     c.add_argument("--source", default="production", choices=["production", "eval"])
     c.set_defaults(func=_replay)
 
-    c = sub.add_parser("label", help="label production traces (terminal), or one trace by id")
+    c = sub.add_parser("label", help="label production traces in the terminal (p pass, f fail, s skip, q quit), or one by id")
     c.add_argument("trace_id", nargs="?")
     c.add_argument("verdict", nargs="?", choices=["pass", "fail"])
     c.add_argument("--why")
@@ -302,6 +380,10 @@ def main(argv: list[str] | None = None) -> None:
     code = 0
     try:
         args.func(args)
+    except SystemExit as e:  # sys.exit("message"): print it, and keep the failure code through _exit
+        if e.code not in (None, 0):
+            print(e.code, file=sys.stderr)
+            code = 1
     except Exception:
         import traceback
 

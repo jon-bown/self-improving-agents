@@ -5,6 +5,7 @@ queue, or feedback.label(). Here three reviewers share the answer key in cases.y
 slightly different rubrics, on purpose, because that is what real reviewer pools do (Part 2,
 section 5): maria fails disclaimers, dev only checks the facts, sam also fails long answers.
 
+    make review                            (the same thing with the repo's Python)
     python -m examples.reviewer            label a sample of unlabeled production traces
     python -m examples.reviewer --all      label all of them
 """
@@ -14,9 +15,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import re
+import sys
 from pathlib import Path
 
-import yaml
+try:
+    import yaml
+except ModuleNotFoundError:  # a different Python than the repo's venv, such as a pyenv or system one
+    raise SystemExit(f"No module named 'yaml' in {sys.executable}.\nThis is not the repo's Python. Run "
+                     "`make review`, or `source ../.venv/bin/activate` (after `make setup` at the repo root) first.")
 
 HERE = Path(__file__).parent
 REVIEWERS = ("maria", "dev", "sam")

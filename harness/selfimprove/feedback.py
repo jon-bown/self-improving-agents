@@ -42,7 +42,11 @@ def unlabeled(limit: int = 50):
 
 def label_terminal(limit: int = 20) -> int:
     todo = unlabeled(limit)
-    print(f"{len(todo)} unlabeled production traces. p = pass, f = fail, s = skip, q = quit\n")
+    print(f"{len(todo)} unlabeled production traces.\n"
+          "  p = pass  the answer is acceptable as it is; you add a one-line reason\n"
+          "  f = fail  the answer is wrong; you add the reason and, if you know it, the correct answer\n"
+          "  s = skip  leave it unlabeled; it comes back next time (so does any other key)\n"
+          "  q = quit  stop here; labels already given are kept\n")
     done = 0
     for t in todo:
         judge = traces.feedback(t, traces.QUALITY)

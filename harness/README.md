@@ -115,7 +115,7 @@ checks, so every command and notebook still runs.
 ```bash
 selfimprove replay examples/questions.txt --repeat 2     # a week of production traffic
 selfimprove label                                        # you are the reviewer: p / f / s / q
-python -m examples.reviewer --all                        # ...or let three simulated reviewers do it
+make review                                              # ...or let three simulated reviewers do it (the repo's Python)
 selfimprove score                                        # judges and checks on the new traces
 selfimprove triage --force && selfimprove approve        # failures -> themes -> tests -> dataset
 selfimprove improve                                      # the analyst writes a candidate
@@ -124,6 +124,50 @@ selfimprove report                                       # the baseline numbers,
 ```
 
 Or all of it, in order, as one run: `selfimprove cycle`.
+
+### Labeling in the terminal: p / f / s / q
+
+`selfimprove label` shows each unlabeled production trace: the question, the agent's answer, which
+instructions version gave it, and what the judge thought, if it has scored it. Then it asks for a
+verdict:
+
+| key | meaning | what it records |
+|---|---|---|
+| `p` | **pass**: you'd accept this answer as it is | a `quality` = pass label from you; it asks `why?` for a one-line reason |
+| `f` | **fail**: the answer is wrong | a `quality` = fail label, the reason, and, if you type it at `correct answer`, an `expected_response`. A failure with an expected response can become a dataset test. |
+| `s` | **skip**: not sure, or not your call | nothing. The trace stays unlabeled and comes back next time. Any other key also skips. |
+| `q` | **quit** | stops the session. Labels already given are kept. |
+
+Your labels are the ground truth: `align` measures the judge against them, and `triage` turns fails
+into themes and proposed tests. They're logged under your OS username; set `SI_REVIEWER=name` to
+change it. One trace at a time: `selfimprove label TRACE_ID fail --why "..." --expected "..."`.
+`make review` has three simulated reviewers do it for you.
+
+### Looking at the data: the MLflow server
+
+```bash
+make server        # MLflow on http://127.0.0.1:5003, on the harness's sqlite store; leave it running
+```
+
+Run it in its own terminal. It serves whatever `MLFLOW_TRACKING_URI` points at (by default
+`.selfimprove/mlflow.db`), so the UI shows the same traces, labels and prompts the CLI writes.
+`selfimprove server --port 5010 --db some/other/mlflow.db` does the same with other settings, and
+`make server STORE=.selfimprove/notebooks/mlflow.db` serves the notebooks' store. To have the harness
+write through the server too (OpenClaw's connector needs this), set `MLFLOW_TRACKING_URI=http://127.0.0.1:5003`.
+
+### Starting over
+
+```bash
+make reset         # or: selfimprove reset
+selfimprove init   # then register v1 and the golden cases again
+```
+
+`reset` lists what it will delete and asks you to type `reset`. It deletes everything under
+`SI_STATE_DIR` (default `.selfimprove/`, which includes the notebooks' store), the sqlite database
+if it lives elsewhere, and the `mlartifacts/` and `mlruns/` folders next to the harness. That's
+every trace, label, dataset, prompt version, checkpoint and queued proposal. `selfimprove reset --yes`
+skips the question. Stop `make server`, `make ui` and any notebook kernels first. If the store is an
+MLflow server rather than a sqlite file, `reset` clears the local state only and tells you so.
 
 ## Bring your own agent
 

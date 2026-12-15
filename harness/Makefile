@@ -4,7 +4,7 @@ VENV ?= ../.venv
 PY   ?= $(VENV)/bin/python
 SI   ?= $(VENV)/bin/selfimprove
 
-.PHONY: help install doctor init traffic review loop cycle report test regression notebooks ui reset session-server session-notebooks session-precompute
+.PHONY: help install doctor init traffic review loop cycle report test regression notebooks ui server reset session-server session-notebooks session-precompute
 
 help:           ## list targets
 	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*##/\t/'
@@ -42,11 +42,14 @@ regression:     ## every dataset row as an @mlflow.test case (calls your agent a
 notebooks:      ## JupyterLab on the walkthrough notebooks
 	$(VENV)/bin/jupyter lab notebooks
 
-ui:             ## MLflow UI on the harness store (port 5003; the notebooks: STORE=.selfimprove/notebooks)
+ui:             ## MLflow UI only, on the harness store (port 5003; prefer `make server`; the notebooks: STORE=.selfimprove/notebooks)
 	$(PY) -m mlflow ui --backend-store-uri sqlite:///$(or $(STORE),.selfimprove)/mlflow.db --port 5003
 
-reset:          ## delete the harness's local store, workspaces and queue
-	rm -rf .selfimprove
+server:         ## MLflow server on the harness's sqlite store, http://127.0.0.1:5003 (leave running). STORE=path/to/mlflow.db to serve another
+	$(SI) server $(if $(STORE),--db $(STORE))
+
+reset:          ## delete ALL local state: the sqlite store, traces, labels, dataset, queue (asks first), then make init
+	$(SI) reset
 
 session-server: ## the ODSC session's precomputed store on http://127.0.0.1:19560 (leave running)
 	mkdir -p session/store
