@@ -27,6 +27,8 @@ gateway you run, or any other MLflow server.
 
 * `make setup` at the repo root: the venv, OpenClaw (`.venv/bin/openclaw`) and the connector build
 * `ANTHROPIC_API_KEY` in `harness/.env`; `demo.sh` reads it from there and never prints it
+* nothing from `openclaw configure`: `demo.sh setup` writes the demo's own profile and model. To change
+  them, run `make demo-configure` (see the [root README](../../../README.md#openclaw-models-keys-and-the-gateway))
 * port 5050 free (port 5000 on a Mac is the AirPlay Receiver, not MLflow)
 
 ## Before the talk (about 2 minutes)

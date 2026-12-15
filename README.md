@@ -70,6 +70,65 @@ cd sia && make server                   # SIA: its MLflow server; then, in anoth
 make test                               # every offline test suite (harness, SIA, connector), at the root
 ```
 
+### OpenClaw: models, keys and the gateway
+
+**For the demos in this repo you don't need to do anything.** `make demo`, the harness and SIA each
+write their own isolated OpenClaw profile (the model, a local gateway setting and the workspace), run
+the agent with `openclaw agent --local` so no gateway has to be running, and read your provider key
+from `harness/.env` or `sia/.env`. None of them touches `~/.openclaw`.
+
+Run **`openclaw configure`** when you want to set OpenClaw up yourself: your own model and provider
+key, a gateway you start, a different workspace or chat channels, or the MLflow connector in your own
+profile. It's OpenClaw's interactive setup for credentials, channels, the gateway and agent defaults.
+Run it with the OpenClaw that `make setup` installed in the repo (`.venv/bin/openclaw`):
+
+```bash
+make openclaw-configure                  # all sections, on YOUR OpenClaw (~/.openclaw)
+make openclaw-configure SECTION=model    # only one: model, gateway, workspace, daemon, channels, ...
+make demo-configure SECTION=model        # the same, on the demo's isolated profile (after make demo)
+```
+
+Which profile gets changed is what matters:
+
+| Command | Profile it changes |
+|---|---|
+| `make openclaw-configure` (or `openclaw configure`) | **your own**, `~/.openclaw`: the one your gateway and chat channels use |
+| `make demo-configure` | the demo's, in `~/odsc-5min/openclaw`. `make demo-reset` throws it away |
+| `openclaw --profile NAME configure` | a named profile, in `~/.openclaw-NAME` |
+| `OPENCLAW_STATE_DIR=DIR OPENCLAW_CONFIG_PATH=DIR/openclaw.json openclaw configure` | any folder, which is how the repo isolates its profiles |
+
+**A first-time setup of your own OpenClaw.** `openclaw configure` walks through these sections (run
+one alone with `SECTION=`):
+
+1. **model**: choose your provider, add its API key and pick the default model. Without a model the
+   agent has nothing to call. Non-interactively: `openclaw models set <provider>/<model>` (for
+   example `anthropic/claude-haiku-5-5`), and `openclaw models status` to see what's configured.
+2. **workspace**: the folder the agent works in, which holds its `AGENTS.md`.
+3. **gateway**: how the local gateway runs. For one machine, mode `local` on the loopback address
+   is the safe choice.
+4. **daemon** (optional): run the gateway as a background service.
+5. **channels** (optional): connect a chat app. Leave this out for the demos.
+
+Then check it and start the gateway:
+
+```bash
+openclaw config validate     # the settings parse and make sense
+openclaw doctor              # health checks, with quick fixes for the gateway and channels
+openclaw gateway start       # as a service; or `openclaw gateway` to run it in this terminal
+openclaw gateway status      # is it listening?
+```
+
+**To trace your own OpenClaw in MLflow**, point the connector at an MLflow server (`make demo-server`
+starts one on port 5050) and restart the gateway so it loads the plugin:
+
+```bash
+connectors/openclaw-mlflow/install.sh --tracking-uri http://127.0.0.1:5050 --experiment my-openclaw
+openclaw gateway restart
+```
+
+`install.sh` uses `.venv/bin/openclaw` and the profile that OpenClaw would use (`~/.openclaw` unless
+you set `OPENCLAW_STATE_DIR`). See the [connector README](connectors/openclaw-mlflow/README.md).
+
 ### Options, updates and starting over
 
 ```bash
@@ -83,6 +142,7 @@ make clean setup                        # start over: rebuilds .venv, OpenClaw a
 | Problem | Fix |
 |---|---|
 | `make check` reports an Intel Python on Apple Silicon, or `cryptography` fails with `symbol not found in flat namespace` | `make clean setup`. Setup asks uv for a native arm64 Python, but a venv built by an older version of this repo may be Intel. |
+| OpenClaw says it has no model or credentials, or your gateway won't start | `make openclaw-configure SECTION=model` (or `SECTION=gateway`), then `openclaw doctor`. The demos don't use your own profile: for them, check `ANTHROPIC_API_KEY` in `harness/.env`. |
 | `openclaw: command not found` outside `make` | `source .venv/bin/activate`, or use `.venv/bin/openclaw`. To use another OpenClaw, set `OPENCLAW_BIN=/path/to/openclaw`. |
 | A notebook says its kernel runs the wrong MLflow | Switch to the **Python (self-improving-agents)** kernel (or `.venv/bin/python` in an editor). |
 | `make demo-server` says the port is in use | `make demo-server DEMO_PORT=5051`, then `make demo DEMO_PORT=5051`. On a Mac, port 5000 is AirPlay Receiver, so the repo avoids it for the demo. |

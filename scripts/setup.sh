@@ -102,7 +102,7 @@ check() {
 
   echo
   if [[ $bad == 0 ]]; then
-    printf '%sReady.%s Next steps are in README.md ("After setup").\n' "$G" "$N"
+    printf '%sReady.%s Next steps are in README.md ("After setup"). To set up your own OpenClaw (model, keys, gateway): make openclaw-configure\n' "$G" "$N"
   else
     printf '%sSome checks failed; see above.%s\n' "$R" "$N"
   fi
