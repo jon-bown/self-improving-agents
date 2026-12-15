@@ -1,5 +1,10 @@
 # The level-based SIA's Level 2+ gate in CI: every row of the regression dataset (and the holdout set) is a test.
 # Point MLFLOW_TRACKING_URI at a persistent server so the dataset and run history are shared.
+#
+# Off until you opt in, like selfimprove-regression: set the repository variable SIA_ENABLED=true,
+# the secret MLFLOW_TRACKING_URI (a server with a database backend) and your provider's API key.
+# Without them it can't run (MLflow 3.18 rejects the ./mlruns fallback). Run it by hand any time
+# from the Actions tab (workflow_dispatch), which skips the variable check.
 name: sia-agent-regression
 on:
   pull_request:
@@ -11,6 +16,7 @@ on:
         default: production
 jobs:
   regression:
+    if: ${{ vars.SIA_ENABLED == 'true' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -30,5 +36,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: uv venv -p 3.11 .venv && uv pip install -p .venv -e ".[dev]"
-      - run: .venv/bin/python -m pytest -p mlflow.pytest.plugin tests/agent -n 4 -q
+      - run: uv sync --locked --directory ..   # the repo venv (../.venv) from uv.lock, as `make setup` builds it
+      - run: ../.venv/bin/python -m pytest -p mlflow.pytest.plugin tests/agent -n 4 -q
