@@ -26,7 +26,11 @@ def harness(tmp_path_factory):
         if k.startswith("SI_") or k.startswith("MLFLOW_TRACKING"):
             mp.delenv(k)
     mp.chdir(HARNESS)
+    # The agent is set here, not left to the env file: selfimprove.config reads its file once, at
+    # first import, so when another test module imports it first the file is harness/.env, which
+    # CI doesn't have.
     for k, v in {"SI_ENV_FILE": str(HARNESS / ".env.example"), "SI_STATE_DIR": str(tmp),
+                 "SI_AGENT": "python", "SI_AGENT_TARGET": "examples.support_agent:answer",
                  "MLFLOW_TRACKING_URI": f"sqlite:///{tmp}/mlflow.db", "SI_EXPERIMENT": "first-pass-test",
                  "SI_EXAMPLE_OFFLINE": "1", "SI_FAST_JUDGE_MODEL": "typesafe:/jev-latest",
                  "SI_FAST_JUDGE_BAND": "0.5,0.8", "TYPESAFE_API_KEY": "test-not-used",
