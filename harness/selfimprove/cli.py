@@ -96,6 +96,33 @@ def _reset(args) -> None:
     print(f"\ndeleted {len(targets)} item(s). Start over with: selfimprove init")
 
 
+def _who_has_port(host: str, port: int) -> str:
+    """Best-effort description of whatever already listens on host:port: its process, and, if it is an
+    MLflow server, which experiments it holds (so you can tell whether it is serving *your* store)."""
+    import json
+    import subprocess
+    import urllib.request
+
+    lines = []
+    try:
+        pids = subprocess.run(["lsof", "-t", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN"], capture_output=True,
+                              text=True, timeout=10).stdout.split()
+        if pids:
+            cmd = subprocess.run(["ps", "-ww", "-o", "pid=,command=", "-p", pids[0]], capture_output=True,
+                                 text=True, timeout=10).stdout.strip()
+            lines.append(f"process   {cmd[:240]}")
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        req = urllib.request.Request(f"http://{host}:{port}/api/2.0/mlflow/experiments/search", method="POST",
+                                     data=b'{"max_results": 20}', headers={"content-type": "application/json"})
+        names = [e["name"] for e in json.load(urllib.request.urlopen(req, timeout=5)).get("experiments", [])]
+        lines.append(f"it is an MLflow server holding these experiments: {', '.join(names) or '(none)'}")
+    except Exception:  # noqa: BLE001 -- not MLflow, or not answering: the process line is enough
+        pass
+    return "\n".join(f"  {line}" for line in lines)
+
+
 def _server(args) -> None:
     """Run `mlflow server` on the harness's sqlite store (replaces this process; Ctrl-C stops it)."""
     import os
@@ -111,9 +138,17 @@ def _server(args) -> None:
         sys.exit(f"server: the store is {uri}, which is not a sqlite file. For a store that is already a server, "
                  "just use it; to serve a sqlite file, set MLFLOW_TRACKING_URI=sqlite:///path/to/mlflow.db or pass --db.")
     db = files[0]
+    import socket
+
+    with socket.socket() as probe:
+        if probe.connect_ex((args.host, args.port)) == 0:  # something is already listening
+            sys.exit(f"server: port {args.port} is already in use, so a new server cannot start there.\n"
+                     f"{_who_has_port(args.host, args.port)}\n"
+                     f"Anything you open at http://{args.host}:{args.port} is that one, not the store {db}.\n"
+                     f"Stop it, or use another port: selfimprove server --port {args.port + 1}")
     db.parent.mkdir(parents=True, exist_ok=True)
     artifacts = db.parent / "artifacts"
-    print(f"MLflow server on http://{args.host}:{args.port}   store {db}   artifacts {artifacts}")
+    print(f"Starting MLflow on http://{args.host}:{args.port}   store {db}   artifacts {artifacts}")
     print(f"To send the harness's traces to it, set MLFLOW_TRACKING_URI=http://{args.host}:{args.port} "
           "(OpenClaw's connector needs an HTTP server).\nCtrl-C stops it.\n", flush=True)
     os.execv(sys.executable, [sys.executable, "-m", "mlflow", "server", "--host", args.host,

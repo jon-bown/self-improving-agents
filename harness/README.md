@@ -155,6 +155,12 @@ Run it in its own terminal. It serves whatever `MLFLOW_TRACKING_URI` points at (
 `make server STORE=.selfimprove/notebooks/mlflow.db` serves the notebooks' store. To have the harness
 write through the server too (OpenClaw's connector needs this), set `MLFLOW_TRACKING_URI=http://127.0.0.1:5003`.
 
+**If the page at :5003 doesn't show your traces**, another MLflow server probably holds the port
+(an old `make ui`, or the notebooks' UI) and is showing a different store. `selfimprove server`
+checks the port first and, if it's taken, tells you what is listening there and which experiments
+it holds; stop that process or use `--port 5004`. To see what holds a port yourself:
+`lsof -nP -iTCP:5003 -sTCP:LISTEN`.
+
 ### Starting over
 
 ```bash

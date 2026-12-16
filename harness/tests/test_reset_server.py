@@ -88,6 +88,18 @@ def test_server_refuses_a_non_sqlite_store(tmp_path):
     assert out.returncode != 0 and "not a sqlite file" in out.stderr
 
 
+def test_server_refuses_a_port_that_is_already_taken(tmp_path):
+    # An older server on the same port would answer in the browser with a different store's traces.
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen()
+        port = busy.getsockname()[1]
+        out = _run(tmp_path, "server", "--port", str(port))
+    assert out.returncode != 0 and f"port {port} is already in use" in out.stderr
+    assert f"--port {port + 1}" in out.stderr
+    assert not (tmp_path / "state" / "mlflow.db").exists()      # it never got as far as touching the store
+
+
 def test_server_serves_the_sqlite_store(tmp_path):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
